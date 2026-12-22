@@ -240,10 +240,10 @@ RUN python3 --version
         );
 
         // Verify that RUN commands are linked
-        for i in 1..dag.nodes.len() {
-            if !dag.nodes[i].deps.is_empty() {
+        for (i, node) in dag.nodes.iter().enumerate().skip(1) {
+            if !node.deps.is_empty() {
                 // Each node should have at least one dependency
-                assert!(dag.nodes[i].deps[0] < i);
+                assert!(node.deps[0] < i);
             }
         }
     }

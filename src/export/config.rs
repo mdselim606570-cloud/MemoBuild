@@ -4,10 +4,65 @@ use serde::{Deserialize, Serialize};
 use crate::export::layer::LayerInfo;
 use crate::graph::BuildGraph;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OCIPlatform {
+    pub os: String,
+    pub architecture: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+}
+
+impl OCIPlatform {
+    pub fn linux(architecture: &str) -> Self {
+        Self {
+            os: "linux".to_string(),
+            architecture: architecture.to_string(),
+            variant: None,
+        }
+    }
+
+    pub fn linux_amd64() -> Self {
+        Self::linux("amd64")
+    }
+
+    pub fn linux_arm64() -> Self {
+        Self::linux("arm64")
+    }
+
+    pub fn from_rust_target(target: &str) -> Option<Self> {
+        match target {
+            "x86_64-unknown-linux-gnu" | "x86_64-unknown-linux-musl" => Some(Self::linux_amd64()),
+            "aarch64-unknown-linux-gnu" | "aarch64-unknown-linux-musl" => Some(Self::linux_arm64()),
+            _ => None,
+        }
+    }
+
+    pub fn detect() -> Self {
+        if let Ok(target) = std::env::var("MEMOBUILD_TARGET") {
+            if let Some(platform) = Self::from_rust_target(&target) {
+                return platform;
+            }
+        }
+
+        #[cfg(target_arch = "x86_64")]
+        return Self::linux_amd64();
+        #[cfg(target_arch = "aarch64")]
+        return Self::linux_arm64();
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        return Self {
+            os: "unknown".to_string(),
+            architecture: "unknown".to_string(),
+            variant: None,
+        };
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OCIConfig {
     pub architecture: String,
     pub os: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     pub config: OCIImageConfig,
     pub rootfs: OCIRootFS,
     pub history: Vec<OCIHistory>,
@@ -39,6 +94,15 @@ pub struct OCIHistory {
 }
 
 pub fn create_config(graph: &BuildGraph, layers: &[LayerInfo], reproducible: bool) -> OCIConfig {
+    create_config_for_platform(graph, layers, reproducible, &OCIPlatform::detect())
+}
+
+pub fn create_config_for_platform(
+    graph: &BuildGraph,
+    layers: &[LayerInfo],
+    reproducible: bool,
+    platform: &OCIPlatform,
+) -> OCIConfig {
     let mut env = Vec::new();
     for node in &graph.nodes {
         for (k, v) in &node.env {
@@ -53,8 +117,9 @@ pub fn create_config(graph: &BuildGraph, layers: &[LayerInfo], reproducible: boo
     };
 
     OCIConfig {
-        architecture: "amd64".to_string(),
-        os: "linux".to_string(),
+        architecture: platform.architecture.clone(),
+        os: platform.os.clone(),
+        variant: platform.variant.clone(),
         config: OCIImageConfig {
             env,
             cmd: Some(vec!["/bin/sh".to_string()]),
@@ -73,5 +138,38 @@ pub fn create_config(graph: &BuildGraph, layers: &[LayerInfo], reproducible: boo
                 empty_layer: Some(false),
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_supported_rust_linux_targets() {
+        assert_eq!(
+            OCIPlatform::from_rust_target("x86_64-unknown-linux-gnu"),
+            Some(OCIPlatform::linux_amd64())
+        );
+        assert_eq!(
+            OCIPlatform::from_rust_target("aarch64-unknown-linux-musl"),
+            Some(OCIPlatform::linux_arm64())
+        );
+        assert_eq!(
+            OCIPlatform::from_rust_target("wasm32-unknown-unknown"),
+            None
+        );
+    }
+
+    #[test]
+    fn amd64_and_arm64_configs_use_explicit_architecture() {
+        let graph = BuildGraph::new();
+        let amd64 = create_config_for_platform(&graph, &[], true, &OCIPlatform::linux_amd64());
+        let arm64 = create_config_for_platform(&graph, &[], true, &OCIPlatform::linux_arm64());
+
+        assert_eq!(amd64.os, "linux");
+        assert_eq!(amd64.architecture, "amd64");
+        assert_eq!(arm64.os, "linux");
+        assert_eq!(arm64.architecture, "arm64");
     }
 }

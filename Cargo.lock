@@ -1644,6 +1644,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "grpc-protobuf-build"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "adfffb4054d22cf8b3facc900232ecd093c8b727fa382ac2a136798ae195b6b4"
+dependencies = [
+ "cmake",
+ "prettyplease",
+ "protobuf-codegen",
+ "protoc-gen-rust-grpc",
+ "syn 2.0.117",
+ "which",
+]
+
+[[package]]
 name = "h2"
 version = "0.3.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2488,6 +2502,7 @@ dependencies = [
  "fred",
  "futures",
  "glob",
+ "grpc-protobuf-build",
  "hex",
  "indicatif",
  "k8s-openapi",
@@ -3209,10 +3224,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "protobuf-codegen"
+version = "4.34.0-release"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c41c06a539e2557f597168c708ad2d0ced005d1e9026b84cc17fa232e0c9f204"
+
+[[package]]
 name = "protobuf-src"
 version = "2.1.1+27.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6217c3504da19b85a3a4b2e9a5183d635822d83507ba0986624b5c05b83bfc40"
+dependencies = [
+ "cmake",
+]
+
+[[package]]
+name = "protoc-gen-rust-grpc"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3169f5dd24e6eed979a19c906bac23e3fa6352f80f0ff4b17c512631cc96bbe8"
 dependencies = [
  "cmake",
 ]
@@ -5087,6 +5117,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "22cfaf3c063993ff62e73cb4311efde4db1efb31ab78a3e5c457939ad5cc0bed"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "which"
+version = "8.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
