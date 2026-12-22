@@ -1,19 +1,29 @@
 # Multi-stage production Dockerfile for MemoBuild
 # Stage 1: Builder
-FROM rust:1.82-slim-bookworm AS builder
+FROM rust:1.88-slim-bookworm AS builder
 ARG TARGETARCH
+ARG RUST_TARGET
 RUN apt-get update && apt-get install -y \
+    build-essential \
+    cmake \
     pkg-config \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
+COPY build.rs ./
+COPY proto ./proto
 COPY src ./src
 COPY tests ./tests
+COPY scripts/docker_target_mapping.sh ./scripts/docker_target_mapping.sh
 
 # Build for target architecture
-RUN cargo build --release --target ${TARGETARCH}-unknown-linux-gnu
+RUN chmod +x ./scripts/docker_target_mapping.sh \
+    && ./scripts/docker_target_mapping.sh "${TARGETARCH}" "${RUST_TARGET}" \
+    && rustup target add "${RUST_TARGET}" \
+    && cargo build --release --target "${RUST_TARGET}" \
+    && test -x "/app/target/${RUST_TARGET}/release/memobuild"
 
 # Stage 2: CA Certificates
 FROM debian:bookworm-slim AS ca-certs
@@ -21,6 +31,7 @@ RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/
 
 # Stage 3: Runtime
 FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+ARG RUST_TARGET
 LABEL org.opencontainers.image.title="MemoBuild" \
       org.opencontainers.image.description="High-performance incremental build system with smart caching and OCI support" \
       org.opencontainers.image.version="0.4.1" \
@@ -35,7 +46,7 @@ LABEL org.opencontainers.image.title="MemoBuild" \
       org.opencontainers.image.artifactsbom.uri="https://github.com/nrelab/MemoBuild/releases/latest/download/memobuild.spdx.json"
 
 # Copy binary from builder stage
-COPY --from=builder /app/target/${TARGETARCH}-unknown-linux-gnu/release/memobuild /usr/local/bin/memobuild
+COPY --from=builder /app/target/${RUST_TARGET}/release/memobuild /usr/local/bin/memobuild
 
 # Copy CA certificates
 COPY --from=ca-certs /etc/ssl/certs /etc/ssl/certs
