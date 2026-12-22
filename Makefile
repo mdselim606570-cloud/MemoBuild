@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-.PHONY: help all build build-release release install install-local fmt fmt-check clippy lint test test-containerd check presubmit security security-audit doctor disk-audit cache-stats clean clean-target bootstrap bootstrap-check
+.PHONY: help all build build-release release install install-local fmt fmt-check clippy lint test test-containerd check check-all presubmit security security-audit doctor disk-audit cache-stats clean clean-target bootstrap bootstrap-check
 
 # ---------------------------------------------------------------------------
 # Setup
@@ -57,8 +57,10 @@ test: ## Run the test suite
 test-containerd: ## Run the test suite with the containerd backend
 	cargo test --features containerd
 
-check: fmt-check ## Run local quality gates
+check: ## Run local quality gates
 	bash scripts/check.sh
+
+check-all: check ## Alias for the full local quality gate suite
 
 presubmit: ## Run the same checks CI runs before a PR
 	bash scripts/presubmit

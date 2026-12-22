@@ -21,7 +21,11 @@ jobs:
       id-token: write # for Cosign keyless signing
     strategy:
       matrix:
-        platform: [amd64, arm64]
+        include:
+          - platform: amd64
+            rust_target: x86_64-unknown-linux-gnu
+          - platform: arm64
+            rust_target: aarch64-unknown-linux-gnu
 
     steps:
       - name: Checkout repository
@@ -32,6 +36,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Verify Docker to Rust target mapping
+        run: |
+          bash scripts/docker_target_mapping.sh \
+            "${{ matrix.platform }}" "${{ matrix.rust_target }}"
 
       - name: Log in to Container Registry
         if: github.event_name != 'pull_request'
@@ -66,8 +78,28 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             TARGETARCH=${{ matrix.platform }}
+            RUST_TARGET=${{ matrix.rust_target }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Load and verify architecture-specific image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/Dockerfile.server
+          platforms: linux/${{ matrix.platform }}
+          load: true
+          push: false
+          tags: memobuild:test-${{ matrix.platform }}
+          build-args: |
+            TARGETARCH=${{ matrix.platform }}
+            RUST_TARGET=${{ matrix.rust_target }}
+          cache-from: type=gha
+
+      - name: Verify binary path and execution
+        run: |
+          docker run --rm --platform linux/${{ matrix.platform }} \
+            memobuild:test-${{ matrix.platform }} --version
 
       - name: Install Cosign
         if: github.event_name != 'pull_request'
