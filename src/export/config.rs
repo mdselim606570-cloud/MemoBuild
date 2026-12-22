@@ -75,3 +75,31 @@ pub fn create_config(graph: &BuildGraph, layers: &[LayerInfo], reproducible: boo
             .collect(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diffids_match_manifest_layer_order() {
+        let graph = BuildGraph::new();
+        let layers = vec![
+            LayerInfo {
+                digest: "sha256:first".to_string(),
+                size: 10,
+                diff_id: "sha256:diff-1".to_string(),
+            },
+            LayerInfo {
+                digest: "sha256:second".to_string(),
+                size: 20,
+                diff_id: "sha256:diff-2".to_string(),
+            },
+        ];
+
+        let config = create_config(&graph, &layers, true);
+        assert_eq!(
+            config.rootfs.diff_ids,
+            vec!["sha256:diff-1", "sha256:diff-2"]
+        );
+    }
+}
