@@ -284,6 +284,8 @@ mod tests {
             entries,
             regular_file_payload_bytes,
             total_declared_entry_bytes,
+            duplicate_hash_skipped_entries: 0,
+            duplicate_hash_skipped_bytes: 0,
         }
     }
 

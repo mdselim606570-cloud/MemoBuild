@@ -15,8 +15,9 @@ mod model;
 pub mod source;
 
 pub use analysis::{
-    largest_layers, largest_visible_files, profile_sizes, LargestFileView, LargestLayerView,
-    LayerSizeProfile, SizeAccountingStatus, SizeProfile,
+    detect_duplicates, largest_layers, largest_visible_files, profile_sizes, DuplicateAnalysis,
+    DuplicateContentGroup, DuplicateLocation, LargestFileView, LargestLayerView, LayerSizeProfile,
+    SizeAccountingStatus, SizeProfile,
 };
 pub use config::{
     AnalysisLimits, HardCeiling, LimitViolation, HARD_CEILING, MAX_COMPRESSED_BYTES,

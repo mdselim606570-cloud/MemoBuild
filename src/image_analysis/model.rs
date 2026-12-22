@@ -272,6 +272,8 @@ pub struct ImageAnalysisReport {
     pub schema: ReportSchema,
     pub complete: bool,
     pub omissions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duplicate_analysis: Option<crate::image_analysis::analysis::DuplicateAnalysis>,
 }
 
 impl Default for ImageAnalysisReport {
@@ -280,6 +282,7 @@ impl Default for ImageAnalysisReport {
             schema: ReportSchema::default(),
             complete: false,
             omissions: vec!["analysis_not_implemented".into()],
+            duplicate_analysis: None,
         }
     }
 }

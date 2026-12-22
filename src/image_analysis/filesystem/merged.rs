@@ -234,6 +234,8 @@ mod tests {
                 .sum(),
             total_declared_entry_bytes: entries.iter().map(|entry| entry.declared_size_bytes).sum(),
             entries,
+            duplicate_hash_skipped_entries: 0,
+            duplicate_hash_skipped_bytes: 0,
         }
     }
 
