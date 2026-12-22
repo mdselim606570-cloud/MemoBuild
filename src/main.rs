@@ -396,14 +396,16 @@ async fn main() -> Result<()> {
             run_build(
                 path,
                 file,
-                push,
-                reproducible,
-                dry_run,
-                sandbox,
-                remote_exec,
-                scheduler_url,
-                containerd_socket,
-                volume_mounts,
+                BuildOptions {
+                    push,
+                    reproducible,
+                    dry_run,
+                    sandbox_type: sandbox,
+                    remote_exec,
+                    scheduler_url,
+                    _containerd_socket: containerd_socket,
+                    volume_mounts,
+                },
             )
             .await
         }
@@ -885,20 +887,17 @@ fn cache_artifact_files(cache_dir: &Path) -> Result<Vec<PathBuf>> {
         let entry = entry?;
         let path = entry.path();
         let name = entry.file_name();
-        if name == "index.json"
-            || path.extension().and_then(|extension| extension.to_str()) == Some("bin")
+        if (name == "index.json"
+            || path.extension().and_then(|extension| extension.to_str()) == Some("bin"))
+            && entry.file_type()?.is_file()
         {
-            if entry.file_type()?.is_file() {
-                files.push(path);
-            }
+            files.push(path);
         }
     }
     Ok(files)
 }
 
-async fn run_build(
-    context_dir: PathBuf,
-    dockerfile_path: String,
+struct BuildOptions {
     push: bool,
     reproducible: bool,
     dry_run: bool,
@@ -906,10 +905,26 @@ async fn run_build(
     remote_exec: bool,
     scheduler_url: Option<String>,
     _containerd_socket: Option<String>,
-    _volume_mounts: Vec<memobuild::sandbox::SandboxVolumeMount>,
+    volume_mounts: Vec<memobuild::sandbox::SandboxVolumeMount>,
+}
+
+async fn run_build(
+    context_dir: PathBuf,
+    dockerfile_path: String,
+    options: BuildOptions,
 ) -> Result<()> {
+    let BuildOptions {
+        push,
+        reproducible,
+        dry_run,
+        sandbox_type,
+        remote_exec,
+        scheduler_url,
+        _containerd_socket,
+        volume_mounts,
+    } = options;
     let selected_sandbox = sandbox_type.as_deref().unwrap_or("local");
-    if !_volume_mounts.is_empty() && selected_sandbox != "containerd" {
+    if !volume_mounts.is_empty() && selected_sandbox != "containerd" {
         anyhow::bail!("Build volumes currently require --sandbox containerd");
     }
 
@@ -1012,7 +1027,7 @@ async fn run_build(
                             .as_deref()
                             .unwrap_or("docker.io/library/alpine:latest"),
                     )
-                    .with_volume_mounts(_volume_mounts),
+                    .with_volume_mounts(volume_mounts),
                 );
                 executor = executor.with_sandbox(sandbox);
             }

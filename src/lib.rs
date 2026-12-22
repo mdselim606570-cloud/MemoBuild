@@ -21,6 +21,7 @@ pub mod gc;
 pub mod git;
 pub mod graph;
 pub mod hasher;
+pub mod image_analysis;
 pub mod loadtest;
 pub mod logging;
 pub mod metrics;
