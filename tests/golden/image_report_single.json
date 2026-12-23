@@ -1,0 +1,11 @@
+{
+  "schema": {
+    "version": "memobuild.image-report/v1"
+  },
+  "complete": false,
+  "omissions": [
+    "analysis_pipeline_not_implemented"
+  ],
+  "waste": [],
+  "recommendations": []
+}

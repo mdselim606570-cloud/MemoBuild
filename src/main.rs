@@ -250,6 +250,53 @@ enum Commands {
         #[arg(long, value_enum, default_value = "pretty")]
         format: InspectFormat,
     },
+    /// Analyze a local OCI layout
+    Image {
+        #[command(subcommand)]
+        command: ImageCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum ImageCommand {
+    /// Analyze an OCI layout
+    Analyze {
+        /// Local OCI layout directory
+        path: PathBuf,
+        /// Explicit OS/architecture platform, for example linux/amd64
+        #[arg(long)]
+        platform: Option<String>,
+        /// Output format
+        #[arg(long, value_enum, default_value = "pretty")]
+        format: ImageOutputFormat,
+        /// Write machine-readable JSON to this file
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Calculate duplicate content groups
+        #[arg(long)]
+        duplicates: bool,
+        /// Include file details
+        #[arg(long)]
+        files: bool,
+    },
+    /// List layers in an OCI layout
+    Layers {
+        path: PathBuf,
+        #[arg(long)]
+        platform: Option<String>,
+        #[arg(long, value_enum, default_value = "pretty")]
+        format: ImageOutputFormat,
+    },
+    /// List visible regular files
+    Files {
+        path: PathBuf,
+        #[arg(long)]
+        platform: Option<String>,
+        #[arg(long, value_enum, default_value = "pretty")]
+        format: ImageOutputFormat,
+        #[arg(long, default_value_t = 30)]
+        largest: usize,
+    },
 }
 
 #[derive(Subcommand)]
@@ -348,6 +395,12 @@ enum InspectFormat {
     Json,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum ImageOutputFormat {
+    Pretty,
+    Json,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -396,14 +449,16 @@ async fn main() -> Result<()> {
             run_build(
                 path,
                 file,
-                push,
-                reproducible,
-                dry_run,
-                sandbox,
-                remote_exec,
-                scheduler_url,
-                containerd_socket,
-                volume_mounts,
+                BuildOptions {
+                    push,
+                    reproducible,
+                    dry_run,
+                    sandbox_type: sandbox,
+                    remote_exec,
+                    scheduler_url,
+                    _containerd_socket: containerd_socket,
+                    volume_mounts,
+                },
             )
             .await
         }
@@ -519,6 +574,7 @@ async fn main() -> Result<()> {
             name,
             format,
         } => run_inspect(resource, &name, format),
+        Commands::Image { command } => run_image_command(command),
     }
 }
 
@@ -788,6 +844,141 @@ fn run_system_command(command: SystemCommand) -> Result<()> {
     Ok(())
 }
 
+fn parse_image_platform(
+    value: Option<String>,
+) -> Result<Option<memobuild::image_analysis::PlatformSpec>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let mut parts = value.split('/');
+    let os = parts.next().unwrap_or("");
+    let architecture = parts.next().unwrap_or("");
+    let variant = parts.next();
+    if os.is_empty() || architecture.is_empty() || parts.next().is_some() {
+        anyhow::bail!("platform must use OS/ARCH or OS/ARCH/VARIANT");
+    }
+    Ok(Some(memobuild::image_analysis::PlatformSpec {
+        os: os.to_string(),
+        architecture: architecture.to_string(),
+        variant: variant.map(str::to_string),
+    }))
+}
+
+fn run_image_command(command: ImageCommand) -> Result<()> {
+    use memobuild::image_analysis::{
+        largest_visible_files, write_report_atomic, AnalysisLimits, ImageAnalysisService,
+    };
+
+    match command {
+        ImageCommand::Analyze {
+            path,
+            platform,
+            format,
+            output,
+            duplicates,
+            files,
+        } => {
+            let limits = AnalysisLimits::default();
+            let result = ImageAnalysisService::analyze(
+                &path,
+                parse_image_platform(platform)?,
+                &limits,
+                duplicates,
+                files,
+            )?;
+
+            if let Some(output) = output {
+                write_report_atomic(&result.report, &output)?;
+            } else {
+                match format {
+                    ImageOutputFormat::Json => {
+                        print!(
+                            "{}",
+                            memobuild::image_analysis::serialize_report_json_line(&result.report)?
+                        );
+                    }
+                    ImageOutputFormat::Pretty => {
+                        println!(
+                            "Image: {}/{}",
+                            result
+                                .report
+                                .image
+                                .as_ref()
+                                .map(|i| i.platform.os.as_str())
+                                .unwrap_or("unknown"),
+                            result
+                                .report
+                                .image
+                                .as_ref()
+                                .map(|i| i.platform.architecture.as_str())
+                                .unwrap_or("unknown")
+                        );
+                        println!("Complete: {}", result.report.complete);
+                        println!("Layers: {}", result.verification.layers.len());
+                        println!("Visible entries: {}", result.merged.visible_entry_count());
+                    }
+                }
+            }
+        }
+        ImageCommand::Layers {
+            path,
+            platform,
+            format,
+        } => {
+            let limits = AnalysisLimits::default();
+            let result = ImageAnalysisService::analyze(
+                &path,
+                parse_image_platform(platform)?,
+                &limits,
+                false,
+                false,
+            )?;
+            match format {
+                ImageOutputFormat::Json => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&result.verification.layers)?
+                ),
+                ImageOutputFormat::Pretty => {
+                    for layer in &result.verification.layers {
+                        println!(
+                            "{} {} compressed={} uncompressed={:?}",
+                            layer.index,
+                            layer.descriptor.digest,
+                            layer.descriptor.size_bytes,
+                            layer.uncompressed_size_bytes
+                        );
+                    }
+                }
+            }
+        }
+        ImageCommand::Files {
+            path,
+            platform,
+            format,
+            largest,
+        } => {
+            let limits = AnalysisLimits::default();
+            let result = ImageAnalysisService::analyze(
+                &path,
+                parse_image_platform(platform)?,
+                &limits,
+                false,
+                true,
+            )?;
+            let files = largest_visible_files(&result.merged, largest, None, &limits)?;
+            match format {
+                ImageOutputFormat::Json => println!("{}", serde_json::to_string_pretty(&files)?),
+                ImageOutputFormat::Pretty => {
+                    for file in files {
+                        println!("{} {} {}", file.source_layer, file.size_bytes, file.path);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run_inspect(resource: InspectResource, name: &str, format: InspectFormat) -> Result<()> {
     let state = cli_state::CliState::open_default()?;
     let value = match resource {
@@ -885,20 +1076,17 @@ fn cache_artifact_files(cache_dir: &Path) -> Result<Vec<PathBuf>> {
         let entry = entry?;
         let path = entry.path();
         let name = entry.file_name();
-        if name == "index.json"
-            || path.extension().and_then(|extension| extension.to_str()) == Some("bin")
+        if (name == "index.json"
+            || path.extension().and_then(|extension| extension.to_str()) == Some("bin"))
+            && entry.file_type()?.is_file()
         {
-            if entry.file_type()?.is_file() {
-                files.push(path);
-            }
+            files.push(path);
         }
     }
     Ok(files)
 }
 
-async fn run_build(
-    context_dir: PathBuf,
-    dockerfile_path: String,
+struct BuildOptions {
     push: bool,
     reproducible: bool,
     dry_run: bool,
@@ -906,10 +1094,26 @@ async fn run_build(
     remote_exec: bool,
     scheduler_url: Option<String>,
     _containerd_socket: Option<String>,
-    _volume_mounts: Vec<memobuild::sandbox::SandboxVolumeMount>,
+    volume_mounts: Vec<memobuild::sandbox::SandboxVolumeMount>,
+}
+
+async fn run_build(
+    context_dir: PathBuf,
+    dockerfile_path: String,
+    options: BuildOptions,
 ) -> Result<()> {
+    let BuildOptions {
+        push,
+        reproducible,
+        dry_run,
+        sandbox_type,
+        remote_exec,
+        scheduler_url,
+        _containerd_socket,
+        volume_mounts,
+    } = options;
     let selected_sandbox = sandbox_type.as_deref().unwrap_or("local");
-    if !_volume_mounts.is_empty() && selected_sandbox != "containerd" {
+    if !volume_mounts.is_empty() && selected_sandbox != "containerd" {
         anyhow::bail!("Build volumes currently require --sandbox containerd");
     }
 
@@ -1012,7 +1216,7 @@ async fn run_build(
                             .as_deref()
                             .unwrap_or("docker.io/library/alpine:latest"),
                     )
-                    .with_volume_mounts(_volume_mounts),
+                    .with_volume_mounts(volume_mounts),
                 );
                 executor = executor.with_sandbox(sandbox);
             }
@@ -1589,6 +1793,48 @@ mod cli_tests {
             ),
             _ => panic!("expected build command"),
         }
+    }
+
+    #[test]
+    fn parses_image_analysis_commands_and_preserves_inspect_image() {
+        assert!(Cli::try_parse_from([
+            "memobuild",
+            "image",
+            "analyze",
+            "oci-layout",
+            "--platform",
+            "linux/amd64",
+            "--format",
+            "json",
+            "--duplicates",
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "memobuild",
+            "image",
+            "layers",
+            "oci-layout",
+            "--platform",
+            "linux/arm64",
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "memobuild",
+            "image",
+            "files",
+            "oci-layout",
+            "--largest",
+            "10",
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from(["memobuild", "inspect", "image", "demo:latest"]).is_ok());
+    }
+
+    #[test]
+    fn rejects_malformed_explicit_platform() {
+        assert!(parse_image_platform(Some("amd64".to_string())).is_err());
+        assert!(parse_image_platform(Some("linux/amd64/extra/part".to_string())).is_err());
+        assert!(parse_image_platform(Some("linux/arm64".to_string())).is_ok());
     }
 
     #[test]
