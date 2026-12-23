@@ -1,0 +1,12 @@
+{
+  "schema": {
+    "version": "memobuild.image-report/v1"
+  },
+  "complete": false,
+  "omissions": [
+    "whiteout_analysis_fixture",
+    "waste_is_estimated"
+  ],
+  "waste": [],
+  "recommendations": []
+}

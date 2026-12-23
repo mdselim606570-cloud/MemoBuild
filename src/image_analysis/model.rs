@@ -272,6 +272,20 @@ pub struct ImageAnalysisReport {
     pub schema: ReportSchema,
     pub complete: bool,
     pub omissions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<ResolvedImage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification: Option<ImageVerificationReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_profile: Option<crate::image_analysis::analysis::SizeProfile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub largest_files: Option<Vec<crate::image_analysis::analysis::LargestFileView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waste: Option<Vec<crate::image_analysis::report::WasteFinding>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommendations: Option<Vec<crate::image_analysis::report::Recommendation>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duplicate_analysis: Option<serde_json::Value>,
 }
 
 impl Default for ImageAnalysisReport {
@@ -280,6 +294,13 @@ impl Default for ImageAnalysisReport {
             schema: ReportSchema::default(),
             complete: false,
             omissions: vec!["analysis_not_implemented".into()],
+            image: None,
+            verification: None,
+            size_profile: None,
+            largest_files: None,
+            waste: None,
+            recommendations: None,
+            duplicate_analysis: None,
         }
     }
 }

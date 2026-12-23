@@ -12,6 +12,7 @@ mod error;
 pub mod filesystem;
 pub mod layer;
 mod model;
+pub mod report;
 pub mod source;
 
 pub use analysis::{
@@ -31,6 +32,10 @@ pub use model::{
     ImageAnalysisRequest, ImageDescriptor, ImageManifestModel, ImageSource, ImageSourceSpec,
     ImageVerificationReport, LayerMetadata, LayerVerification, MeasurementStatus, Platform,
     PlatformSpec, ReportSchema, ResolvedImage,
+};
+pub use report::{
+    build_report, serialize_report_json, serialize_report_json_line, write_report_atomic,
+    Recommendation, WasteFinding,
 };
 pub use source::{OciLayoutDescriptor, OciLayoutIndex, OciLayoutManifest, OciLayoutSource};
 
