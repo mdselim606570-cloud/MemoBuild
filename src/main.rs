@@ -250,6 +250,53 @@ enum Commands {
         #[arg(long, value_enum, default_value = "pretty")]
         format: InspectFormat,
     },
+    /// Analyze a local OCI layout
+    Image {
+        #[command(subcommand)]
+        command: ImageCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum ImageCommand {
+    /// Analyze an OCI layout
+    Analyze {
+        /// Local OCI layout directory
+        path: PathBuf,
+        /// Explicit OS/architecture platform, for example linux/amd64
+        #[arg(long)]
+        platform: Option<String>,
+        /// Output format
+        #[arg(long, value_enum, default_value = "pretty")]
+        format: ImageOutputFormat,
+        /// Write machine-readable JSON to this file
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Calculate duplicate content groups
+        #[arg(long)]
+        duplicates: bool,
+        /// Include file details
+        #[arg(long)]
+        files: bool,
+    },
+    /// List layers in an OCI layout
+    Layers {
+        path: PathBuf,
+        #[arg(long)]
+        platform: Option<String>,
+        #[arg(long, value_enum, default_value = "pretty")]
+        format: ImageOutputFormat,
+    },
+    /// List visible regular files
+    Files {
+        path: PathBuf,
+        #[arg(long)]
+        platform: Option<String>,
+        #[arg(long, value_enum, default_value = "pretty")]
+        format: ImageOutputFormat,
+        #[arg(long, default_value_t = 30)]
+        largest: usize,
+    },
 }
 
 #[derive(Subcommand)]
@@ -344,6 +391,12 @@ enum InspectResource {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum InspectFormat {
+    Pretty,
+    Json,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ImageOutputFormat {
     Pretty,
     Json,
 }
@@ -521,6 +574,7 @@ async fn main() -> Result<()> {
             name,
             format,
         } => run_inspect(resource, &name, format),
+        Commands::Image { command } => run_image_command(command),
     }
 }
 
@@ -783,6 +837,141 @@ fn run_system_command(command: SystemCommand) -> Result<()> {
                 } else {
                     let count = state.remove_all_checkpoints()?;
                     println!("Removed {count} checkpoint(s) ({bytes} bytes)");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn parse_image_platform(
+    value: Option<String>,
+) -> Result<Option<memobuild::image_analysis::PlatformSpec>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let mut parts = value.split('/');
+    let os = parts.next().unwrap_or("");
+    let architecture = parts.next().unwrap_or("");
+    let variant = parts.next();
+    if os.is_empty() || architecture.is_empty() || parts.next().is_some() {
+        anyhow::bail!("platform must use OS/ARCH or OS/ARCH/VARIANT");
+    }
+    Ok(Some(memobuild::image_analysis::PlatformSpec {
+        os: os.to_string(),
+        architecture: architecture.to_string(),
+        variant: variant.map(str::to_string),
+    }))
+}
+
+fn run_image_command(command: ImageCommand) -> Result<()> {
+    use memobuild::image_analysis::{
+        largest_visible_files, write_report_atomic, AnalysisLimits, ImageAnalysisService,
+    };
+
+    match command {
+        ImageCommand::Analyze {
+            path,
+            platform,
+            format,
+            output,
+            duplicates,
+            files,
+        } => {
+            let limits = AnalysisLimits::default();
+            let result = ImageAnalysisService::analyze(
+                &path,
+                parse_image_platform(platform)?,
+                &limits,
+                duplicates,
+                files,
+            )?;
+
+            if let Some(output) = output {
+                write_report_atomic(&result.report, &output)?;
+            } else {
+                match format {
+                    ImageOutputFormat::Json => {
+                        print!(
+                            "{}",
+                            memobuild::image_analysis::serialize_report_json_line(&result.report)?
+                        );
+                    }
+                    ImageOutputFormat::Pretty => {
+                        println!(
+                            "Image: {}/{}",
+                            result
+                                .report
+                                .image
+                                .as_ref()
+                                .map(|i| i.platform.os.as_str())
+                                .unwrap_or("unknown"),
+                            result
+                                .report
+                                .image
+                                .as_ref()
+                                .map(|i| i.platform.architecture.as_str())
+                                .unwrap_or("unknown")
+                        );
+                        println!("Complete: {}", result.report.complete);
+                        println!("Layers: {}", result.verification.layers.len());
+                        println!("Visible entries: {}", result.merged.visible_entry_count());
+                    }
+                }
+            }
+        }
+        ImageCommand::Layers {
+            path,
+            platform,
+            format,
+        } => {
+            let limits = AnalysisLimits::default();
+            let result = ImageAnalysisService::analyze(
+                &path,
+                parse_image_platform(platform)?,
+                &limits,
+                false,
+                false,
+            )?;
+            match format {
+                ImageOutputFormat::Json => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&result.verification.layers)?
+                ),
+                ImageOutputFormat::Pretty => {
+                    for layer in &result.verification.layers {
+                        println!(
+                            "{} {} compressed={} uncompressed={:?}",
+                            layer.index,
+                            layer.descriptor.digest,
+                            layer.descriptor.size_bytes,
+                            layer.uncompressed_size_bytes
+                        );
+                    }
+                }
+            }
+        }
+        ImageCommand::Files {
+            path,
+            platform,
+            format,
+            largest,
+        } => {
+            let limits = AnalysisLimits::default();
+            let result = ImageAnalysisService::analyze(
+                &path,
+                parse_image_platform(platform)?,
+                &limits,
+                false,
+                true,
+            )?;
+            let files = largest_visible_files(&result.merged, largest, None, &limits)?;
+            match format {
+                ImageOutputFormat::Json => println!("{}", serde_json::to_string_pretty(&files)?),
+                ImageOutputFormat::Pretty => {
+                    for file in files {
+                        println!("{} {} {}", file.source_layer, file.size_bytes, file.path);
+                    }
                 }
             }
         }
@@ -1604,6 +1793,48 @@ mod cli_tests {
             ),
             _ => panic!("expected build command"),
         }
+    }
+
+    #[test]
+    fn parses_image_analysis_commands_and_preserves_inspect_image() {
+        assert!(Cli::try_parse_from([
+            "memobuild",
+            "image",
+            "analyze",
+            "oci-layout",
+            "--platform",
+            "linux/amd64",
+            "--format",
+            "json",
+            "--duplicates",
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "memobuild",
+            "image",
+            "layers",
+            "oci-layout",
+            "--platform",
+            "linux/arm64",
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from([
+            "memobuild",
+            "image",
+            "files",
+            "oci-layout",
+            "--largest",
+            "10",
+        ])
+        .is_ok());
+        assert!(Cli::try_parse_from(["memobuild", "inspect", "image", "demo:latest"]).is_ok());
+    }
+
+    #[test]
+    fn rejects_malformed_explicit_platform() {
+        assert!(parse_image_platform(Some("amd64".to_string())).is_err());
+        assert!(parse_image_platform(Some("linux/amd64/extra/part".to_string())).is_err());
+        assert!(parse_image_platform(Some("linux/arm64".to_string())).is_ok());
     }
 
     #[test]

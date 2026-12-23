@@ -13,6 +13,7 @@ pub mod filesystem;
 pub mod layer;
 mod model;
 pub mod report;
+pub mod service;
 pub mod source;
 
 pub use analysis::{
@@ -37,6 +38,7 @@ pub use report::{
     build_report, serialize_report_json, serialize_report_json_line, write_report_atomic,
     Recommendation, WasteFinding,
 };
+pub use service::{ImageAnalysisResult, ImageAnalysisService};
 pub use source::{OciLayoutDescriptor, OciLayoutIndex, OciLayoutManifest, OciLayoutSource};
 
 pub const REPORT_SCHEMA_VERSION: &str = "memobuild.image-report/v1";
