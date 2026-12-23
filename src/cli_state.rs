@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
-use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{env, fs};
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -101,7 +100,7 @@ impl CliState {
         if !matches!(driver, "local" | "containerd" | "remote") {
             bail!("Unsupported builder driver '{driver}' (expected local, containerd, or remote)");
         }
-        if driver == "remote" && endpoint.as_deref().map_or(true, str::is_empty) {
+        if driver == "remote" && matches!(endpoint.as_deref(), None | Some("")) {
             bail!("The remote builder driver requires --endpoint");
         }
         if driver == "local" && endpoint.is_some() {
