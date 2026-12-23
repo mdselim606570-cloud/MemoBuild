@@ -160,8 +160,7 @@ fn is_descendant(candidate: &str, parent: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image_analysis::ArchivePath;
-    use crate::image_analysis::EntryKind;
+    use crate::image_analysis::{ArchivePath, EntryKind};
 
     fn entry(path: &str, kind: EntryKind) -> LayerTarEntry {
         LayerTarEntry {

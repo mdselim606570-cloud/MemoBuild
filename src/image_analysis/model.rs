@@ -53,7 +53,7 @@ impl PlatformSpec {
             && self
                 .variant
                 .as_deref()
-                .map_or(true, |variant| platform.variant.as_deref() == Some(variant))
+                .is_none_or(|variant| platform.variant.as_deref() == Some(variant))
     }
 }
 

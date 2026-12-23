@@ -63,15 +63,7 @@ pub fn build_layer_changes(
         let previous_entry = previous.get(&path_text);
         let change = match previous_entry {
             None => ChangeKind::Added,
-            Some(previous_entry) if previous_entry.kind == new_entry.kind => {
-                if previous_entry.kind == EntryKind::RegularFile
-                    && previous_entry.content_digest == new_entry.content_digest
-                {
-                    ChangeKind::Modified
-                } else {
-                    ChangeKind::Modified
-                }
-            }
+            Some(previous_entry) if previous_entry.kind == new_entry.kind => ChangeKind::Modified,
             Some(_) => ChangeKind::Replaced,
         };
 

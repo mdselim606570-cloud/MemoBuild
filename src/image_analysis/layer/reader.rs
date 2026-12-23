@@ -54,7 +54,7 @@ pub fn read_tar_entries<R: Read>(
         )
     })?;
 
-    while let Some(entry) = archive_entries.next() {
+    for entry in &mut archive_entries {
         let mut entry = entry.map_err(|error| {
             ImageAnalysisError::with_context(
                 ImageAnalysisErrorKind::MalformedLayerTar,
@@ -143,27 +143,25 @@ pub fn read_tar_entries<R: Read>(
                         format!("layer={layer_index}"),
                     )
                 })?;
-            if regular_file_payload_bytes > limits.max_duplicate_hash_bytes {
-                if hash_regular_files {
-                    duplicate_hash_skipped_entries = duplicate_hash_skipped_entries
-                        .checked_add(1)
-                        .ok_or_else(|| {
-                            ImageAnalysisError::with_context(
-                                ImageAnalysisErrorKind::ResourceLimitExceeded,
-                                "duplicate hash skipped-entry count overflow",
-                                format!("layer={layer_index}"),
-                            )
-                        })?;
-                    duplicate_hash_skipped_bytes = duplicate_hash_skipped_bytes
-                        .checked_add(declared_size)
-                        .ok_or_else(|| {
-                            ImageAnalysisError::with_context(
-                                ImageAnalysisErrorKind::ResourceLimitExceeded,
-                                "duplicate hash skipped-byte count overflow",
-                                format!("layer={layer_index}"),
-                            )
-                        })?;
-                }
+            if regular_file_payload_bytes > limits.max_duplicate_hash_bytes && hash_regular_files {
+                duplicate_hash_skipped_entries = duplicate_hash_skipped_entries
+                    .checked_add(1)
+                    .ok_or_else(|| {
+                        ImageAnalysisError::with_context(
+                            ImageAnalysisErrorKind::ResourceLimitExceeded,
+                            "duplicate hash skipped-entry count overflow",
+                            format!("layer={layer_index}"),
+                        )
+                    })?;
+                duplicate_hash_skipped_bytes = duplicate_hash_skipped_bytes
+                    .checked_add(declared_size)
+                    .ok_or_else(|| {
+                        ImageAnalysisError::with_context(
+                            ImageAnalysisErrorKind::ResourceLimitExceeded,
+                            "duplicate hash skipped-byte count overflow",
+                            format!("layer={layer_index}"),
+                        )
+                    })?;
             }
 
             if hash_regular_files && regular_file_payload_bytes <= limits.max_duplicate_hash_bytes {
@@ -274,8 +272,9 @@ impl ImageAnalysisErrorContext for ImageAnalysisError {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use tar::Builder;
+
+    use super::*;
 
     fn make_tar(entries: &[(&str, &[u8], u8)]) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -388,7 +387,7 @@ mod tests {
         };
         let report = read_tar_entries(tar_bytes.as_slice(), 0, &limits, true).expect("read tar");
 
-        assert_eq!(report.entries[0].content_digest.is_some(), true);
+        assert!(report.entries[0].content_digest.is_some());
         assert_eq!(report.entries[1].content_digest, None);
         assert_eq!(report.duplicate_hash_skipped_entries, 1);
         assert_eq!(report.duplicate_hash_skipped_bytes, 8);

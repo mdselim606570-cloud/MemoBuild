@@ -609,7 +609,7 @@ impl OciLayoutSource {
             hasher.update(&buffer[..read]);
         }
         let encoded = format!("{:x}", hasher.finalize());
-        let calculated = Digest::sha256(encoded).map_err(|error| error)?;
+        let calculated = Digest::sha256(encoded)?;
         if calculated != descriptor.digest {
             return Err(ImageAnalysisError::with_context(
                 ImageAnalysisErrorKind::DescriptorDigestMismatch,
@@ -642,7 +642,7 @@ impl OciLayoutIndex {
                     descriptor
                         .platform
                         .as_ref()
-                        .map_or(false, |platform| requested.matches(platform))
+                        .is_some_and(|platform| requested.matches(platform))
                 })
                 .collect();
 
@@ -855,12 +855,13 @@ fn format_available_platform_descriptors(descriptors: &[OciLayoutDescriptor]) ->
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use flate2::write::GzEncoder;
     use flate2::Compression;
     use sha2::Sha256;
     use tar::Builder;
     use tempfile::TempDir;
+
+    use super::*;
 
     fn write_layout(
         root: &Path,

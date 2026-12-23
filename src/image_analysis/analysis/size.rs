@@ -144,7 +144,7 @@ pub fn largest_layers(
 fn path_matches_prefix(path: &str, prefix: Option<&str>) -> bool {
     match prefix {
         None => true,
-        Some(prefix) if prefix.is_empty() => true,
+        Some("") => true,
         Some(prefix) => path == prefix || path.starts_with(&format!("{prefix}/")),
     }
 }

@@ -166,9 +166,10 @@ pub fn detect_duplicates(
 
 #[cfg(test)]
 mod tests {
+    use sha2::Digest as _;
+
     use super::*;
     use crate::image_analysis::{ArchivePath, EntryKind, LayerTarEntry};
-    use sha2::Digest as _;
 
     fn entry(path: &str, content: &[u8], size: u64) -> LayerTarEntry {
         let digest = if content.is_empty() {

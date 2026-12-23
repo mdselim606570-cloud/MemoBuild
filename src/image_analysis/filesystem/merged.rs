@@ -88,21 +88,21 @@ impl MergedFilesystem {
         }
 
         if let Some(previous) = visible.get(&path) {
-            if previous.entry.kind != entry.kind {
-                if previous.entry.kind == EntryKind::Directory && entry.kind != EntryKind::Directory
-                {
-                    let descendants = visible
-                        .keys()
-                        .filter(|candidate| {
-                            candidate
-                                .strip_prefix(path.as_str())
-                                .is_some_and(|suffix| suffix.starts_with('/'))
-                        })
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    for descendant in descendants {
-                        visible.remove(&descendant);
-                    }
+            if previous.entry.kind != entry.kind
+                && previous.entry.kind == EntryKind::Directory
+                && entry.kind != EntryKind::Directory
+            {
+                let descendants = visible
+                    .keys()
+                    .filter(|candidate| {
+                        candidate
+                            .strip_prefix(path.as_str())
+                            .is_some_and(|suffix| suffix.starts_with('/'))
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
+                for descendant in descendants {
+                    visible.remove(&descendant);
                 }
             }
         }
